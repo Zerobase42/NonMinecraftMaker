@@ -1,98 +1,193 @@
 from pathlib import Path
-import struct, zlib, gzip, io
+import struct
+import zlib
+import io
+import math
 
-# Minimal NBT writer helpers
+# ---------- TAGS ----------
+
 TAG_End = 0
 TAG_Byte = 1
 TAG_Int = 3
 TAG_Long = 4
 TAG_String = 8
+TAG_List = 9
 TAG_Compound = 10
+TAG_Long_Array = 12
 
-def write_tag_header(buf, tag_type, name):
-    buf.write(bytes([tag_type]))
-    encoded = name.encode("utf-8")
-    buf.write(struct.pack(">H", len(encoded)))
-    buf.write(encoded)
+# ---------- NBT HELPERS ----------
 
-def write_string_payload(buf, s):
-    b = s.encode("utf-8")
+def write_tag_header(buf, tag, name):
+    buf.write(bytes([tag]))
+
+    b = name.encode()
+
     buf.write(struct.pack(">H", len(b)))
     buf.write(b)
 
-def make_minimal_chunk_nbt():
-    """
-    Very small legacy-style chunk NBT.
-    Not a full playable world, but a structurally valid MCA chunk payload.
-    """
+def write_string(buf, s):
+    b = s.encode()
+
+    buf.write(struct.pack(">H", len(b)))
+    buf.write(b)
+
+# ---------- BLOCKSTATE PACK ----------
+
+def pack_blockstates(values, bits):
+
+    result = []
+
+    current = 0
+    used = 0
+
+    mask = (1 << bits) - 1
+
+    for value in values:
+
+        current |= (value & mask) << used
+
+        used += bits
+
+        while used >= 64:
+
+            result.append(current & ((1 << 64) - 1))
+
+            current >>= 64
+            used -= 64
+
+    if used:
+        result.append(current)
+
+    return result
+
+# ---------- CHUNK ----------
+
+def make_chunk():
+
     buf = io.BytesIO()
 
-    # Root compound ""
+    # root
     write_tag_header(buf, TAG_Compound, "")
 
-    # Compound "Level"
+    # Level
     write_tag_header(buf, TAG_Compound, "Level")
 
-    # xPos
+    # basic info
     write_tag_header(buf, TAG_Int, "xPos")
     buf.write(struct.pack(">i", 0))
 
-    # zPos
     write_tag_header(buf, TAG_Int, "zPos")
     buf.write(struct.pack(">i", 0))
 
-    # LastUpdate
-    write_tag_header(buf, TAG_Long, "LastUpdate")
-    buf.write(struct.pack(">q", 0))
+    write_tag_header(buf, TAG_String, "Status")
+    write_string(buf, "full")
 
-    # TerrainPopulated
-    write_tag_header(buf, TAG_Byte, "TerrainPopulated")
-    buf.write(b"\x01")
+    # Sections
+    write_tag_header(buf, TAG_List, "Sections")
 
-    # End Level compound
+    buf.write(bytes([TAG_Compound]))
+
+    # section count
+    buf.write(struct.pack(">i", 1))
+
+    # ---------- section ----------
+
+    # Y
+    write_tag_header(buf, TAG_Byte, "Y")
+    buf.write(b"\x00")
+
+    # Palette
+    write_tag_header(buf, TAG_List, "Palette")
+
+    buf.write(bytes([TAG_Compound]))
+
+    # palette size
+    buf.write(struct.pack(">i", 2))
+
+    # air
+    write_tag_header(buf, TAG_String, "Name")
+    write_string(buf, "minecraft:air")
     buf.write(bytes([TAG_End]))
 
-    # End root compound
+    # stone
+    write_tag_header(buf, TAG_String, "Name")
+    write_string(buf, "minecraft:stone")
+    buf.write(bytes([TAG_End]))
+
+    # BlockStates
+    write_tag_header(buf, TAG_Long_Array, "BlockStates")
+
+    # all stone
+    blocks = [1] * 4096
+
+    bits = 4
+
+    packed = pack_blockstates(blocks, bits)
+
+    buf.write(struct.pack(">i", len(packed)))
+
+    for x in packed:
+        buf.write(struct.pack(">q", x))
+
+    # end section
+    buf.write(bytes([TAG_End]))
+
+    # end Level
+    buf.write(bytes([TAG_End]))
+
+    # end root
     buf.write(bytes([TAG_End]))
 
     return buf.getvalue()
 
-# Create compressed chunk payload
-nbt_data = make_minimal_chunk_nbt()
-compressed = zlib.compress(nbt_data)
+# ---------- COMPRESS ----------
 
-# Chunk format:
-# length (4 bytes, includes compression byte)
-# compression type (1 byte: 2 = zlib)
-# compressed data
-chunk_payload = struct.pack(">I", len(compressed) + 1) + b"\x02" + compressed
+nbt = make_chunk()
 
-# Pad to sector size (4096)
+compressed = zlib.compress(nbt)
+
+chunk = (
+    struct.pack(">I", len(compressed) + 1)
+    + b"\x02"
+    + compressed
+)
+
+# ---------- REGION ----------
+
 sector_size = 4096
-chunk_sectors = (len(chunk_payload) + sector_size - 1) // sector_size
-chunk_payload_padded = chunk_payload.ljust(chunk_sectors * sector_size, b"\x00")
 
-# Region file:
-# 4096-byte location table
-# 4096-byte timestamp table
-# chunk data sectors
+sector_count = (
+    (len(chunk) + sector_size - 1)
+    // sector_size
+)
+
+chunk = chunk.ljust(
+    sector_count * sector_size,
+    b"\x00"
+)
 
 locations = bytearray(4096)
 timestamps = bytearray(4096)
 
-# Put chunk (0,0) at sector 2
-sector_offset = 2
+offset = 2
+
 locations[0:4] = bytes([
-    (sector_offset >> 16) & 0xFF,
-    (sector_offset >> 8) & 0xFF,
-    sector_offset & 0xFF,
-    chunk_sectors
+    (offset >> 16) & 255,
+    (offset >> 8) & 255,
+    offset & 255,
+    sector_count
 ])
 
-region_data = bytes(locations) + bytes(timestamps) + chunk_payload_padded
+region = (
+    bytes(locations)
+    + bytes(timestamps)
+    + chunk
+)
 
-out_path = Path(__file__).with_name("r.0.0.mca")
-out_path.write_bytes(region_data)
+# ---------- SAVE ----------
 
-print(f"Created minimal Minecraft region file: {out_path}")
-print(f"Size: {out_path.stat().st_size} bytes")
+out = Path(__file__).with_name("r.0.0.mca")
+
+out.write_bytes(region)
+
+print("saved:", out)
