@@ -20,6 +20,7 @@ contest compiler's zlib inflate() can decode.
 
 from __future__ import annotations
 
+import os
 import struct
 import zlib
 from collections import defaultdict
@@ -306,21 +307,14 @@ class MinecraftWorld:
         self.validate_supports = validate_supports
         self.last_stats: Dict[str, object] = {}
 
-    def set_block(
-        self,
-        x: int,
-        y: int,
-        z: int,
-        block_name: str,
-        state: Optional[Mapping[str, object]] = None,
-        **properties: object,
-    ) -> None:
+    def set_block(self,coord: Tuple[int, int, int],block_name: str,state: Optional[Mapping[str, object]] = None,**properties: object,) -> None:
         """Set one block at (x, y, z), replacing any previous block there.
 
         Properties can be passed as keywords or in a state mapping:
-            set_block(1, 2, 3, "repeater", facing="east", delay=2)
-            set_block(1, 2, 3, "repeater", state={"facing": "east", "delay": 2})
+            set_block((1, 2, 3), "repeater", facing="east", delay=2)
+            set_block((1, 2, 3), "repeater", state={"facing": "east", "delay": 2})
         """
+        x,y,z=coord
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in (x, y, z)):
             raise TypeError("x, y and z must be integers")
         if not (
@@ -389,14 +383,7 @@ class MinecraftWorld:
             "section_coordinates": sorted(sections, key=lambda p: (p[2], p[1], p[0])),
         }
 
-    def save(
-        self,
-        filename: str = "r.0.0.mca",
-        *,
-        compact: bool = True,
-        compressor: str = "zopfli",
-        one_section: bool = False,
-    ) -> Path:
+    def save(self,filename: str = "r.0.0.mca",*,compact: bool = True,compressor: str = "zopfli",one_section: bool = False,) -> Path:
         """Write a region file.
 
         compact=True is the smallest contest-specific representation and
@@ -501,6 +488,10 @@ class MinecraftWorld:
                 for y, n, b in palette_stats
             ],
         }
+        file_size = os.path.getsize(filename)
+
+        print(f"[+] 저장 완료: {filename}")
+        print(f"[+] 파일 크기: {file_size:,} bytes ({file_size / 1024:.2f} KB)")
         return out_path
 
 
