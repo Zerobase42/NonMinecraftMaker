@@ -1,42 +1,19 @@
-from mc_world_builder import MinecraftWorld
+from mc_world_builder import World
 
-world = MinecraftWorld()
+world = World()
 
-# 지지 블록
-world.set_block(10, 63, 20, "stone")
+# (x, y, z)에 블록 설치
+world.set_block(0, 0, 0, "lime_concrete")
 
-# 리피터
+# 블록 상태 지정
+world.set_block(1, 0, 0, "lever", face="wall", facing="east", powered=False)
+
+# 딕셔너리로도 상태 지정 가능
 world.set_block(
-    10, 64, 20, "repeater",
-    facing="east",
-    delay=4,
-    powered=False,
-    locked=False
-)
-
-# 레드스톤 와이어
-world.set_block(
-    11, 63, 20, "stone"
-)
-world.set_block(
-    11, 64, 20, "redstone_wire",
-    power=15,
-    east="side"
-)
-
-# 입력 레버
-world.set_block(19, 64, 20, "lime_concrete")
-world.set_block(
-    20, 64, 20, "lever",
-    facing="east",
-    powered=True
-)
-
-# 출력 램프
-world.set_block(
-    30, 64, 20, "redstone_lamp",
-    lit=False
+    2,0,0,
+    "repeater",
+    state={"facing": "east", "delay": 1, "locked": False, "powered": False},
 )
 
 # 저장
-world.save("r.0.0.mca")
+world.save("r.0.0.mca", compact=True, compressor="zopfli", one_section=True)
