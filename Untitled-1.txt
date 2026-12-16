@@ -1,0 +1,28 @@
+/*********************************
+ * r.(#).(#).mca  -> 지형 데이터  *
+ * 제출 파일 : r.0.0.mca          *
+ * -> 0~31, 0~31의 청크 영역을 나타냄 *
+ * 문제
+A+B를 계산하는 가급적 1.15.2 버전의 마인크래프트 월드를 제출하세요.
+
+월드가 지켜야 할 규칙
+입력은 레버를, 출력은 레드스톤 램프를 통해 이루어집니다. 
+이들 블록을 포함하여, 모든 블록은 (0, 0, 0)과 (511, 255, 511)를 꼭짓점으로 하는 직육면체 안에 있어야 합니다. 
+여러분은 월드의 r.0.0.mca를 제출합니다.
+
+월드 내 모든 블록은 다음 중 하나여야 합니다: 
+    bedrock, stone, sandstone, redstone_wire, redstone_wall_torch, 
+    redstone_torch, repeater, comparator, lever, redstone_lamp, *_concrete.
+**********************************/
+#include<stdio.h>
+
+void make_world(unsigned char *a);
+
+int main(){
+    FILE *f=fopen("r.0.0.mca","wb");
+    unsigned char a[4096];
+    make_world(a);
+    fwrite(a,4096,1,f);
+    fclose(f);
+    return 0;
+}

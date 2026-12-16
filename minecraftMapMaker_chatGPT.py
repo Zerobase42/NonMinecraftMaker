@@ -191,3 +191,7 @@ out = Path(__file__).with_name("r.0.0.mca")
 out.write_bytes(region)
 
 print("saved:", out)
+print("chunk size:", len(chunk))
+
+print("region size:", len(region))
+print(region.decode)
